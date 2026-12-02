@@ -1,13 +1,25 @@
 using Proyecto_Bliblotecta.Models;
+using Proyecto_Bliblotecta.Data;
+using Proyecto_Bliblotecta.Repositories;
 
 namespace Proyecto_Bliblotecta.Services;
 
 /// <summary>
-/// Administra los usuarios registrados en memoria.
+/// Administra los usuarios registrados mediante el repositorio.
 /// </summary>
 public class UsuarioService
 {
-    private readonly List<Usuario> usuarios = new();
+    private readonly IUsuarioRepository usuarios;
+
+    public UsuarioService()
+        : this(CrearRepositorioPredeterminado())
+    {
+    }
+
+    public UsuarioService(IUsuarioRepository usuarios)
+    {
+        this.usuarios = usuarios ?? throw new ArgumentNullException(nameof(usuarios));
+    }
 
     /// <summary>
     /// Agrega un usuario si no es nulo y no tiene un Id o correo duplicado.
@@ -19,28 +31,14 @@ public class UsuarioService
             return false;
         }
 
-        bool idDuplicado = usuario.Id != 0 &&
-            usuarios.Any(item => item.Id == usuario.Id);
-
-        bool correoDuplicado = !string.IsNullOrWhiteSpace(usuario.Correo) &&
-            usuarios.Any(item =>
-                !string.IsNullOrWhiteSpace(item.Correo) &&
-                string.Equals(item.Correo.Trim(), usuario.Correo.Trim(), StringComparison.OrdinalIgnoreCase));
-
-        if (idDuplicado || correoDuplicado)
+        if ((usuario.Id != 0 && usuarios.BuscarPorId(usuario.Id) is not null) ||
+            (!string.IsNullOrWhiteSpace(usuario.Correo) &&
+             usuarios.BuscarPorCorreo(usuario.Correo) is not null))
         {
             return false;
         }
 
-        usuarios.Add(usuario);
-        return true;
-    }
-
-    internal void ReemplazarTodos(IEnumerable<Usuario> nuevosUsuarios)
-    {
-        ArgumentNullException.ThrowIfNull(nuevosUsuarios);
-        usuarios.Clear();
-        usuarios.AddRange(nuevosUsuarios);
+        return usuarios.Agregar(usuario);
     }
 
     /// <summary>
@@ -54,7 +52,14 @@ public class UsuarioService
         }
 
         Usuario? usuario = BuscarPorDocumento(documento);
-        return usuario is not null && usuarios.Remove(usuario);
+        if (usuario is null)
+        {
+            return false;
+        }
+
+        return int.TryParse(documento.Trim(), out int id) && usuario.Id == id
+            ? usuarios.EliminarPorId(id)
+            : usuarios.EliminarPorCorreo(usuario.Correo);
     }
 
     /// <summary>
@@ -67,8 +72,7 @@ public class UsuarioService
             return false;
         }
 
-        Usuario? usuario = usuarios.FirstOrDefault(item => item.Id == id);
-        return usuario is not null && usuarios.Remove(usuario);
+        return usuarios.EliminarPorId(id);
     }
 
     /// <summary>
@@ -76,7 +80,7 @@ public class UsuarioService
     /// </summary>
     public List<Usuario> ObtenerTodos()
     {
-        return usuarios.ToList();
+        return usuarios.ObtenerTodos();
     }
 
     /// <summary>
@@ -91,7 +95,7 @@ public class UsuarioService
         }
 
         usuario.Activo = activo;
-        return true;
+        return usuarios.Actualizar(usuario);
     }
 
     /// <summary>
@@ -99,14 +103,14 @@ public class UsuarioService
     /// </summary>
     public bool CambiarEstadoActivo(int id, bool activo)
     {
-        Usuario? usuario = usuarios.FirstOrDefault(item => item.Id == id);
+        Usuario? usuario = usuarios.BuscarPorId(id);
         if (usuario is null)
         {
             return false;
         }
 
         usuario.Activo = activo;
-        return true;
+        return usuarios.Actualizar(usuario);
     }
 
     /// <summary>
@@ -123,15 +127,14 @@ public class UsuarioService
 
         if (int.TryParse(documentoLimpio, out int id))
         {
-            Usuario? usuarioPorId = usuarios.FirstOrDefault(item => item.Id == id);
+            Usuario? usuarioPorId = usuarios.BuscarPorId(id);
             if (usuarioPorId is not null)
             {
                 return usuarioPorId;
             }
         }
 
-        return usuarios.FirstOrDefault(item =>
-            string.Equals(item.Correo.Trim(), documentoLimpio, StringComparison.OrdinalIgnoreCase));
+        return usuarios.BuscarPorCorreo(documentoLimpio);
     }
 
     /// <summary>
@@ -145,7 +148,7 @@ public class UsuarioService
         }
 
         string nombreBuscado = nombre.Trim();
-        return usuarios
+        return usuarios.ObtenerTodos()
             .Where(item => item.Nombre.Contains(nombreBuscado, StringComparison.OrdinalIgnoreCase))
             .ToList();
     }
@@ -155,7 +158,7 @@ public class UsuarioService
     /// </summary>
     public List<Usuario> OrdenarPorNombre()
     {
-        return usuarios
+        return usuarios.ObtenerTodos()
             .OrderBy(item => item.Nombre, StringComparer.OrdinalIgnoreCase)
             .ThenBy(item => item.Id)
             .ToList();
@@ -163,17 +166,17 @@ public class UsuarioService
 
     public int ObtenerTotalUsuarios()
     {
-        return usuarios.Count;
+        return usuarios.ObtenerTotal();
     }
 
     public int ObtenerUsuariosActivos()
     {
-        return usuarios.Count(item => item.Activo);
+        return usuarios.ObtenerActivos();
     }
 
     public int ObtenerUsuariosInactivos()
     {
-        return usuarios.Count(item => !item.Activo);
+        return ObtenerTotalUsuarios() - ObtenerUsuariosActivos();
     }
 
     /// <summary>
@@ -182,5 +185,12 @@ public class UsuarioService
     public string ObtenerResumenKPIs()
     {
         return $"Total: {ObtenerTotalUsuarios()} | Activos: {ObtenerUsuariosActivos()} | Inactivos: {ObtenerUsuariosInactivos()}";
+    }
+
+    private static IUsuarioRepository CrearRepositorioPredeterminado()
+    {
+        Database database = new();
+        database.Initialize();
+        return new UsuarioRepository(database);
     }
 }

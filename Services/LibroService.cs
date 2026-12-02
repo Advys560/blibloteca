@@ -1,13 +1,25 @@
 using Proyecto_Bliblotecta.Models;
+using Proyecto_Bliblotecta.Data;
+using Proyecto_Bliblotecta.Repositories;
 
 namespace Proyecto_Bliblotecta.Services;
 
 /// <summary>
-/// Administra los libros registrados en memoria.
+/// Administra los libros registrados mediante el repositorio.
 /// </summary>
 public class LibroService
 {
-    private readonly List<Libro> libros = new();
+    private readonly ILibroRepository libros;
+
+    public LibroService()
+        : this(CrearRepositorioPredeterminado())
+    {
+    }
+
+    public LibroService(ILibroRepository libros)
+    {
+        this.libros = libros ?? throw new ArgumentNullException(nameof(libros));
+    }
 
     /// <summary>
     /// Agrega un libro si es valido y no tiene un Id o ISBN duplicado.
@@ -24,26 +36,13 @@ public class LibroService
             return false;
         }
 
-        bool idDuplicado = libro.Id != 0 &&
-            libros.Any(item => item.Id == libro.Id);
-
-        bool isbnDuplicado = libros.Any(item =>
-            string.Equals(item.Isbn.Trim(), libro.Isbn.Trim(), StringComparison.OrdinalIgnoreCase));
-
-        if (idDuplicado || isbnDuplicado)
+        if ((libro.Id != 0 && libros.ObtenerTodos().Any(item => item.Id == libro.Id)) ||
+            libros.BuscarPorIsbn(libro.Isbn) is not null)
         {
             return false;
         }
 
-        libros.Add(libro);
-        return true;
-    }
-
-    internal void ReemplazarTodos(IEnumerable<Libro> nuevosLibros)
-    {
-        ArgumentNullException.ThrowIfNull(nuevosLibros);
-        libros.Clear();
-        libros.AddRange(nuevosLibros);
+        return libros.Agregar(libro);
     }
 
     /// <summary>
@@ -62,7 +61,7 @@ public class LibroService
             return false;
         }
 
-        return libros.Remove(libro);
+        return libros.EliminarPorIsbn(isbn);
     }
 
     /// <summary>
@@ -70,7 +69,7 @@ public class LibroService
     /// </summary>
     public List<Libro> ObtenerTodos()
     {
-        return libros.ToList();
+        return libros.ObtenerTodos();
     }
 
     /// <summary>
@@ -83,8 +82,7 @@ public class LibroService
             return null;
         }
 
-        return libros.FirstOrDefault(item =>
-            string.Equals(item.Isbn.Trim(), isbn.Trim(), StringComparison.OrdinalIgnoreCase));
+        return libros.BuscarPorIsbn(isbn);
     }
 
     /// <summary>
@@ -97,7 +95,7 @@ public class LibroService
             return new List<Libro>();
         }
 
-        return libros
+        return libros.ObtenerTodos()
             .Where(item => item.Titulo.Contains(titulo.Trim(), StringComparison.OrdinalIgnoreCase))
             .ToList();
     }
@@ -112,7 +110,7 @@ public class LibroService
             return new List<Libro>();
         }
 
-        return libros
+        return libros.ObtenerTodos()
             .Where(item => item.Autor.Contains(autor.Trim(), StringComparison.OrdinalIgnoreCase))
             .ToList();
     }
@@ -122,7 +120,7 @@ public class LibroService
     /// </summary>
     public List<Libro> OrdenarPorTitulo()
     {
-        return libros
+        return libros.ObtenerTodos()
             .OrderBy(item => item.Titulo, StringComparer.OrdinalIgnoreCase)
             .ThenBy(item => item.Id)
             .ToList();
@@ -133,7 +131,7 @@ public class LibroService
     /// </summary>
     public List<Libro> OrdenarPorAnio()
     {
-        return libros
+        return libros.ObtenerTodos()
             .OrderBy(item => item.AnioPublicacion)
             .ThenBy(item => item.Titulo, StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -141,17 +139,17 @@ public class LibroService
 
     public int ObtenerTotalLibros()
     {
-        return libros.Count;
+        return libros.ObtenerTotal();
     }
 
     public int ObtenerLibrosDisponibles()
     {
-        return libros.Count(item => item.Disponible);
+        return libros.ObtenerDisponibles();
     }
 
     public int ObtenerLibrosPrestados()
     {
-        return libros.Count(item => !item.Disponible);
+        return ObtenerTotalLibros() - ObtenerLibrosDisponibles();
     }
 
     /// <summary>
@@ -160,5 +158,12 @@ public class LibroService
     public string ObtenerResumenKPIs()
     {
         return $"Total: {ObtenerTotalLibros()} | Disponibles: {ObtenerLibrosDisponibles()} | Prestados: {ObtenerLibrosPrestados()}";
+    }
+
+    private static ILibroRepository CrearRepositorioPredeterminado()
+    {
+        Database database = new();
+        database.Initialize();
+        return new LibroRepository(database);
     }
 }

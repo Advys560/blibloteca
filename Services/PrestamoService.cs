@@ -1,59 +1,28 @@
 using Proyecto_Bliblotecta.Models;
+using Proyecto_Bliblotecta.Data;
+using Proyecto_Bliblotecta.Repositories;
 
 namespace Proyecto_Bliblotecta.Services;
 
 /// <summary>
-/// Administra préstamos y disponibilidad de libros en memoria.
+/// Administra préstamos y disponibilidad de libros.
 /// </summary>
 public class PrestamoService
 {
     public const int PlazoPrestamoDias = Prestamo.DuracionPredeterminadaDias;
 
-    private readonly List<Prestamo> prestamos = new();
+    private readonly IPrestamoRepository prestamos;
     private readonly LibroService? libroService;
 
     public PrestamoService(LibroService? libroService = null)
+        : this(CrearRepositorioPredeterminado(), libroService)
     {
-        this.libroService = libroService;
     }
 
-    internal void ReemplazarTodos(IEnumerable<Prestamo> nuevosPrestamos)
+    public PrestamoService(IPrestamoRepository prestamos, LibroService? libroService = null)
     {
-        ArgumentNullException.ThrowIfNull(nuevosPrestamos);
-
-        List<Libro> libros = libroService?.ObtenerTodos() ?? new List<Libro>();
-        foreach (Libro libro in libros)
-        {
-            libro.Disponible = true;
-        }
-
-        List<Prestamo> reemplazo = nuevosPrestamos.ToList();
-        if (reemplazo.Select(item => item.Id).Distinct().Count() != reemplazo.Count)
-        {
-            throw new InvalidDataException("Hay préstamos con identificadores duplicados.");
-        }
-
-        foreach (Prestamo prestamo in reemplazo)
-        {
-            Libro? libro = ObtenerLibro(prestamo, requiereDisponible: !prestamo.EstaDevuelto);
-            if (!prestamo.EstaDevuelto && libro is null)
-            {
-                throw new InvalidDataException(
-                    $"No se encontró un ejemplar disponible para el préstamo {prestamo.Id}.");
-            }
-
-            if (libro is not null)
-            {
-                prestamo.AsociarLibro(libro);
-                if (!prestamo.EstaDevuelto)
-                {
-                    libro.Disponible = false;
-                }
-            }
-        }
-
-        prestamos.Clear();
-        prestamos.AddRange(reemplazo);
+        this.prestamos = prestamos ?? throw new ArgumentNullException(nameof(prestamos));
+        this.libroService = libroService;
     }
 
     /// <summary>
@@ -63,7 +32,7 @@ public class PrestamoService
     {
         if (prestamo is null ||
             prestamo.EstaDevuelto ||
-            prestamos.Any(item => item.Id == prestamo.Id) ||
+            (prestamo.Id != 0 && prestamos.BuscarPorId(prestamo.Id) is not null) ||
             prestamo.Usuario is null ||
             !prestamo.Usuario.Activo)
         {
@@ -77,8 +46,12 @@ public class PrestamoService
         }
 
         prestamo.AsociarLibro(libro);
+        if (!prestamos.Registrar(prestamo))
+        {
+            return false;
+        }
+
         libro.Disponible = false;
-        prestamos.Add(prestamo);
         return true;
     }
 
@@ -94,7 +67,7 @@ public class PrestamoService
         }
 
         Libro? libro = ObtenerLibro(prestamo);
-        if (libro is null)
+        if (libro is null || !prestamos.RegistrarDevolucion(idPrestamo))
         {
             return false;
         }
@@ -112,7 +85,7 @@ public class PrestamoService
         Prestamo? prestamo = BuscarPorId(idPrestamo);
         return prestamo is not null &&
             prestamo.EstaDevuelto &&
-            prestamos.Remove(prestamo);
+            prestamos.EliminarDevuelto(idPrestamo);
     }
 
     /// <summary>
@@ -120,17 +93,17 @@ public class PrestamoService
     /// </summary>
     public List<Prestamo> ObtenerTodos()
     {
-        return prestamos.ToList();
+        return prestamos.ObtenerTodos();
     }
 
     public Prestamo? BuscarPorId(int id)
     {
-        return prestamos.FirstOrDefault(item => item.Id == id);
+        return prestamos.BuscarPorId(id);
     }
 
     public List<Prestamo> BuscarPorEstado(EstadoPrestamo estado)
     {
-        return prestamos
+        return prestamos.ObtenerTodos()
             .Where(item => item.Estado == estado)
             .ToList();
     }
@@ -140,7 +113,7 @@ public class PrestamoService
     /// </summary>
     public List<Prestamo> OrdenarPorFechaLimite()
     {
-        return prestamos
+        return prestamos.ObtenerTodos()
             .OrderBy(item => item.FechaLimite)
             .ThenBy(item => item.Id)
             .ToList();
@@ -148,29 +121,30 @@ public class PrestamoService
 
     public int ObtenerTotalPrestamos()
     {
-        return prestamos.Count;
+        return prestamos.ObtenerTotal();
     }
 
     public int ObtenerPrestamosActivos()
     {
-        return prestamos.Count(item => !item.EstaDevuelto);
+        return prestamos.ObtenerActivos();
     }
 
     public int ObtenerPrestamosVencidos()
     {
-        return prestamos.Count(item => item.EstaVencido());
+        return prestamos.ObtenerVencidos();
     }
 
     public int ObtenerPrestamosDevueltos()
     {
-        return prestamos.Count(item => item.EstaDevuelto);
+        return prestamos.ObtenerDevueltos();
     }
 
     public double ObtenerPromedioDiasPrestamo()
     {
-        return prestamos.Count == 0
+        List<Prestamo> todos = prestamos.ObtenerTodos();
+        return todos.Count == 0
             ? 0
-            : prestamos.Average(item => item.DiasTranscurridos());
+            : todos.Average(item => item.DiasTranscurridos());
     }
 
     /// <summary>
@@ -210,5 +184,12 @@ public class PrestamoService
         }
 
         return libro;
+    }
+
+    private static IPrestamoRepository CrearRepositorioPredeterminado()
+    {
+        Database database = new();
+        database.Initialize();
+        return new PrestamoRepository(database);
     }
 }

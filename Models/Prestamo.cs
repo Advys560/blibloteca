@@ -31,7 +31,7 @@ public sealed class Prestamo
         LibroAsociado = libroAsociado;
     }
 
-    public int Id { get; }
+    public int Id { get; private set; }
     public Usuario Usuario { get; }
     public string Libro { get; }
     public DateTime FechaPrestamo { get; }
@@ -56,6 +56,11 @@ public sealed class Prestamo
     internal void AsociarLibro(Libro libro)
     {
         LibroAsociado = libro;
+    }
+
+    internal void AsignarId(int id)
+    {
+        Id = id;
     }
 
     public void RegistrarDevolucion()

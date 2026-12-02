@@ -1,53 +1,41 @@
-# Proyecto Bliblotecta
+# SistemaBibliotecaEV08
 
-Aplicación de consola para administrar un catálogo básico de libros y usuarios, desarrollada en C# con .NET 10.
+Aplicación de consola para administrar una biblioteca, desarrollada en C# con .NET 10.
 
 ## Descripción
 
-Este proyecto simula una pequeña biblioteca digital donde el usuario puede:
+Este proyecto simula una biblioteca digital donde el usuario puede:
 
-- consultar y agregar libros,
+- consultar y registrar libros,
 - registrar y listar usuarios,
-- buscar libros por título,
-- guardar datos de la aplicación en un archivo JSON,
-- reiniciar la información de la biblioteca,
-- salir del sistema de forma segura con confirmación.
+- registrar y listar préstamos,
+- consultar búsquedas y reportes,
+- visualizar KPIs,
+- comparar `Array` con `List`.
 
 ## Funcionalidades implementadas
 
 - **Menú principal interactivo:** navegación por secciones con validación de opciones.
-- **Libros:** consulta del catálogo, listado inicial y agregado de nuevos títulos.
-- **Usuarios:** registro y listado de usuarios con datos de ejemplo iniciales.
+- **Libros:** registro, consulta del catálogo y listado de estados.
+- **Usuarios:** registro, listado y búsqueda de usuarios.
 - **Préstamos:** registro, consulta y devolución de libros.
-- **Búsqueda:** búsqueda de libros por nombre o por parte del título sin distinguir mayúsculas/minúsculas.
-- **Reportes:** listado de préstamos registrados con su estado.
-- **Demostración de servicios:** búsquedas y ordenamientos de libros, usuarios y préstamos; KPIs y comparación de `Libro[]` con `List<Libro>`.
-- **Persistencia:** carga al iniciar y guardado de libros, usuarios y préstamos usando JSON.
-- **Reinicio de datos:** vaciado de libros, usuarios y préstamos tras confirmación.
-- **Salida segura:** confirma antes de cerrar la aplicación.
+- **Búsqueda y ordenamiento:** libros, usuarios y préstamos.
+- **KPIs:** totales, disponibles, prestados, activos, vencidos y devueltos.
+- **Comparación:** `Libro[]` frente a `List<Libro>`.
 
 ## Implementación de POO
 
-La aplicación sigue un enfoque de programación orientada a objetos (POO), separando responsabilidades en clases y métodos reutilizables:
+La aplicación sigue un enfoque de programación orientada a objetos (POO), separando las entidades de la lógica de negocio:
 
-- `Program`: inicia la persistencia, carga los datos y abre la aplicación.
-- `Menu`, `BooksMenu`, `UsersMenu`, `LoansMenu` y `SearchAndReports`: mantienen la interacción de consola en `ConsoleUI/`.
-- `LibroService`, `UsuarioService` y `PrestamoService`: gestionan en memoria las entidades y reglas de negocio en `Services/`.
-- `Libro`, `Usuario`, `Prestamo` y `EstadoPrestamo`: definen las entidades y sus estados en `Models/`.
-- `Persistence`: guarda y carga los datos de los servicios en `Infrastructure/`, manteniendo compatibilidad con los archivos JSON anteriores.
+- `Program`: inicia los servicios y controla el menú de consola.
+- `LibroService`, `UsuarioService` y `PrestamoService`: aplican las reglas de negocio en `Services/` y delegan la persistencia a los repositorios.
+- `Libro`, `Usuario`, `Prestamo` y `EstadoPrestamo`: definen los datos y comportamiento propio de las entidades en `Models/`.
+- `Database` y los repositorios: crean y consultan la base SQLite.
 
 La estructura principal del proyecto es:
 
 ```text
-Proyecto-Bliblotecta/
-├── ConsoleUI/
-│   ├── BooksMenu.cs
-│   ├── LoansMenu.cs
-│   ├── Menu.cs
-│   ├── SearchAndReports.cs
-│   └── UsersMenu.cs
-├── Infrastructure/
-│   └── Persistence.cs
+SistemaBibliotecaEV08/
 ├── Models/
 │   ├── EstadoPrestamo.cs
 │   ├── Libro.cs
@@ -57,11 +45,20 @@ Proyecto-Bliblotecta/
 │   ├── LibroService.cs
 │   ├── PrestamoService.cs
 │   └── UsuarioService.cs
+├── Data/
+│   └── Database.cs
+├── Repositories/
+│   ├── ILibroRepository.cs
+│   ├── IPrestamoRepository.cs
+│   ├── IUsuarioRepository.cs
+│   ├── LibroRepository.cs
+│   ├── PrestamoRepository.cs
+│   └── UsuarioRepository.cs
 ├── Program.cs
 └── Proyecto-Bliblotecta.csproj
 ```
 
-`Program.cs` construye una sola instancia de cada servicio, prepara datos de prueba, carga los datos guardados si existen y comparte esas instancias con los menús. Models contiene solo entidades; Services administra las colecciones y reglas de negocio; ConsoleUI gestiona la interacción, e Infrastructure la persistencia.
+`Program.cs` inicializa SQLite, construye una sola instancia de cada servicio y prepara datos de ejemplo. Desde el menú se pueden registrar libros y usuarios; SQLite asigna sus identificadores y conserva los registros entre ejecuciones. La base `biblioteca.db` se guarda en la carpeta `LocalApplicationData` del usuario; los préstamos y devoluciones se registran mediante transacciones. Las claves foráneas preservan la integridad y bloquean la eliminación de libros o usuarios con historial de préstamos.
 
 ## Requisitos
 
